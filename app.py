@@ -2,7 +2,7 @@ import os
 import uuid
 
 from flask import (Flask, flash, jsonify, redirect, render_template, request,
-                   Response, url_for)
+                   Response, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
 from analyzer import analyze_pdf
@@ -143,6 +143,26 @@ def api_apa():
 def too_large(_):
     flash("El archivo supera el límite de 25 MB.")
     return redirect(url_for("index"))
+
+
+# ── React SPA ──────────────────────────────────────────────
+# Sirve los assets buildados de Vite y, para cualquier ruta no-API,
+# devuelve el index.html de React (routing del lado del cliente).
+DIST_DIR = os.path.join(BASE_DIR, "static", "dist")
+
+
+@app.route("/dist/<path:filename>")
+def spa_assets(filename):
+    return send_from_directory(DIST_DIR, filename)
+
+
+@app.route("/", defaults={"path": ""})
+@app.route("/<path:path>")
+def spa_catchall(path):
+    index_path = os.path.join(DIST_DIR, "index.html")
+    if os.path.isfile(index_path):
+        return send_from_directory(DIST_DIR, "index.html")
+    return render_template("index.html")
 
 
 if __name__ == "__main__":
