@@ -1,13 +1,16 @@
 {% extends "base.html" %}
 {% from "_icons.html" import asterisk, arrow, chevron %}
 {% block content %}
-<section class="glass">
-/* ───────────── Logos de inicio gay ───────────── */
-    <div class="logos">
-    <img src="{{ url_for('static', filename='logo_unca.png') }}" alt="Universidad de la Cañada">
-    <img src="{{ url_for('static', filename='logo_info.png') }}" alt="Licenciatura en Informática">
-    <img src="{{ url_for('static', filename='logo_bd.png') }}" alt="Base de datos">
-  </div>
+<section class="glass glass--home">
+    <div class="logos" aria-label="Instituciones">
+      {% for logo in institutional_logos %}
+      <figure class="logo-item">
+        <img src="{{ logo.src }}" alt="{{ logo.alt }}" title="{{ logo.alt }}">
+      </figure>
+      {% else %}
+      <p class="muted small">Coloca los logos en <code>static/</code> para mostrarlos aquí.</p>
+      {% endfor %}
+    </div>
   
   <div class="glass-top">
     <span class="pill">Hasta 25 MB</span>
@@ -23,7 +26,7 @@
 
   <p class="lede">
     {{ arrow() }}
-    <span>Ficha bibliográfica, cita APA,<br>palabras clave y búsqueda</span>
+    <span>Resumen del artículo, ficha APA<br>y palabras clave</span>
   </p>
 
   <form action="{{ url_for('analizar') }}" method="post" enctype="multipart/form-data" class="form">
@@ -31,11 +34,6 @@
       <input type="file" name="pdf" id="pdf" accept="application/pdf,.pdf" required>
       <span class="dz-title" id="dz-name">Elegir archivo PDF</span>
       <span class="dz-hint">Haz clic o arrastra el archivo aquí</span>
-    </label>
-
-    <label class="field">
-      <span>Buscar palabra o frase (opcional)</span>
-      <input type="text" name="term" placeholder="Por ejemplo: metodología">
     </label>
 
     <div class="glass-foot">

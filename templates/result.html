@@ -104,6 +104,49 @@
     </div>
   </section>
 
+  {% set s = d.resumen %}
+  <section class="block resumen-block">
+    <h2>Resumen del artículo</h2>
+    <p class="muted small">Datos detectados en el texto. Puedes corregirlos y copiar o descargar la ficha completa.</p>
+
+    <form id="resumen" class="resumen-form" autocomplete="off" onsubmit="return false">
+      <label class="f wide">
+        <span>Nombre del artículo <small>{{ s.origenes.titulo }}</small></span>
+        <input type="text" name="titulo" value="{{ s.titulo }}">
+      </label>
+      <label class="f wide">
+        <span>Autores <small>{{ s.origenes.autores }}</small></span>
+        <input type="text" name="autores" value="{{ s.autores }}">
+      </label>
+      <label class="f wide">
+        <span>Fecha <small>{{ s.origenes.fecha }}</small></span>
+        <input type="text" name="fecha" value="{{ s.fecha }}">
+      </label>
+      <label class="f wide">
+        <span>Objetivo <small>{{ s.origenes.objetivo }}</small></span>
+        <textarea name="objetivo" rows="3">{{ s.objetivo }}</textarea>
+      </label>
+      <label class="f wide">
+        <span>Metodología <small>{{ s.origenes.metodologia }}</small></span>
+        <textarea name="metodologia" rows="3">{{ s.metodologia }}</textarea>
+      </label>
+      <label class="f wide">
+        <span>Muestra o población <small>{{ s.origenes.muestra }}</small></span>
+        <textarea name="muestra" rows="3">{{ s.muestra }}</textarea>
+      </label>
+      <label class="f wide">
+        <span>Resultados <small>{{ s.origenes.resultados }}</small></span>
+        <textarea name="resultados" rows="4">{{ s.resultados }}</textarea>
+      </label>
+    </form>
+
+    <div class="resumen-actions">
+      <button type="button" class="go" id="copy-resumen">Copiar resumen {{ chevron() }}</button>
+      <button type="button" class="go" id="download-resumen">Descargar .txt {{ chevron() }}</button>
+      <span class="muted small">{{ s.campos_detectados }} de 7 campos detectados</span>
+    </div>
+  </section>
+
   {% if not d.has_text %}
   <p class="notice">No se encontró texto. Probablemente es un PDF escaneado (solo imágenes) y necesitaría OCR.</p>
   {% endif %}
@@ -200,6 +243,53 @@
     setTimeout(() => { label.textContent = old; }, 1800);
   });
   toggle();
+})();
+</script>
+
+<script>
+(function () {
+  const form = document.getElementById("resumen");
+  if (!form) return;
+  const copyBtn = document.getElementById("copy-resumen");
+  const downloadBtn = document.getElementById("download-resumen");
+  const labels = {
+    titulo: "Nombre del artículo", autores: "Autores", fecha: "Fecha",
+    objetivo: "Objetivo", metodologia: "Metodología",
+    muestra: "Muestra o población", resultados: "Resultados"
+  };
+
+  function resumenText() {
+    return Object.keys(labels).map(key => {
+      const value = (form.elements[key].value || "").trim();
+      return labels[key] + ": " + (value || "No detectado automáticamente");
+    }).join("\n");
+  }
+
+  function feedback(button, message, original) {
+    const label = button.firstChild;
+    label.textContent = message;
+    setTimeout(() => { label.textContent = original; }, 1800);
+  }
+
+  copyBtn.addEventListener("click", async () => {
+    const original = copyBtn.firstChild.textContent;
+    try {
+      await navigator.clipboard.writeText(resumenText());
+      feedback(copyBtn, "Copiado ", original);
+    } catch (e) { feedback(copyBtn, "No se pudo copiar ", original); }
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    const blob = new Blob([resumenText()], {type: "text/plain;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "resumen_{{ d.filename }}.txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
 })();
 </script>
 {% endblock %}

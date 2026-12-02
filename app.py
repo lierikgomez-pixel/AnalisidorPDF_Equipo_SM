@@ -12,12 +12,40 @@ BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+# Logos institucionales. Se muestra el primero que exista en static/ de cada grupo:
+# basta con reemplazar el archivo para cambiar el logo, sin tocar las plantillas.
+LOGO_GROUPS = [
+    ("UNCA", ["logo_unca.png", "logo_unca (2).png"],
+     "Universidad Nacional de Catamarca"),
+    ("Informática", ["logo_info.png"],
+     "Licenciatura en Informática"),
+    ("LIDES", ["logo_lides.png", "logo_lides.jpg", "logo_lides.jpeg",
+               "WhatsApp Image 2026-08-27 at 3.23.47 PM.jpeg"],
+     "Laboratorio de Investigación y Desarrollo de Software (LIDES)"),
+]
+
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "cambia-esta-clave")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB
 
 # Resultados en memoria (suficiente para desarrollo/uso local)
 RESULTS = {}
+
+
+@app.context_processor
+def inject_logos():
+    """Expone los logos disponibles a todas las plantillas."""
+    logos = []
+    for label, filenames, alt in LOGO_GROUPS:
+        for filename in filenames:
+            if os.path.isfile(os.path.join(app.static_folder, filename)):
+                logos.append({
+                    "label": label,
+                    "alt": alt,
+                    "src": url_for("static", filename=filename),
+                })
+                break
+    return {"institutional_logos": logos}
 
 
 def is_pdf(filename):
@@ -77,6 +105,17 @@ def descargar_texto(rid):
     return Response(
         data["full_text"], mimetype="text/plain; charset=utf-8",
         headers={"Content-Disposition": f"attachment; filename={data['filename']}.txt"})
+
+
+@app.route("/descargar/<rid>/resumen")
+def descargar_resumen(rid):
+    data = RESULTS.get(rid)
+    if not data:
+        return redirect(url_for("index"))
+    resumen = data.get("resumen", {})
+    return Response(
+        resumen.get("texto", ""), mimetype="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename=resumen_{data['filename']}.txt"})
 
 
 @app.route("/api/analyze", methods=["POST"])

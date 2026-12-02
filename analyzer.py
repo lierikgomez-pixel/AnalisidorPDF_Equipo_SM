@@ -6,6 +6,7 @@ import pdfplumber
 from pypdf import PdfReader
 
 from citation import extract_citation
+from resumen import build_resumen
 
 # Palabras vacías comunes en español e inglés
 STOPWORDS = set("""
@@ -84,6 +85,13 @@ def analyze_pdf(path, search_term=None, top_n=15, filename=None):
     result["reading_minutes"] = round(len(words) / 200, 1)  # ~200 ppm
     result["top_keywords"] = keywords.most_common(top_n)
     result["has_text"] = bool(full_text.strip())
+
+    # Ficha de lectura: título, autores, fecha, objetivo, metodología, muestra y resultados
+    result["resumen"] = build_resumen(
+        full_text,
+        page_texts=all_text,
+        citation_fields=result["citation"].get("fields", {}),
+    )
 
     if search_term:
         term = search_term.strip()
