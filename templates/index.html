@@ -29,7 +29,8 @@
     <span>Resumen del artículo, ficha APA<br>y palabras clave</span>
   </p>
 
-  <form action="{{ url_for('analizar') }}" method="post" enctype="multipart/form-data" class="form">
+  <form action="{{ url_for('analizar') }}" method="post" enctype="multipart/form-data"
+        class="form" id="analyze-form">
     <label class="dropzone">
       <input type="file" name="pdf" id="pdf" accept="application/pdf,.pdf" required>
       <span class="dz-title" id="dz-name">Elegir archivo PDF</span>
@@ -38,7 +39,7 @@
 
     <div class="glass-foot">
       <span>Solo archivos PDF</span>
-      <button type="submit" class="go">Analizar {{ chevron() }}</button>
+      <button type="submit" class="go" id="analyze-btn">Analizar {{ chevron() }}</button>
       <a class="right link" href="{{ url_for('biblioteca') }}">Biblioteca {{ chevron() }}</a>
     </div>
   </form>
@@ -46,13 +47,48 @@
   <p class="muted small" style="text-align:center; margin:0;">
     Los documentos se guardan en tu biblioteca; puedes abrirlos o eliminarlos cuando quieras.
   </p>
+
+  <p class="muted small" id="analyze-status" style="text-align:center; margin:.6rem 0 0;" hidden></p>
 </section>
 
 <script>
   const input = document.getElementById("pdf");
   const name = document.getElementById("dz-name");
+  const form = document.getElementById("analyze-form");
+  const btn = document.getElementById("analyze-btn");
+  const status = document.getElementById("analyze-status");
+  const btnHTML = btn.innerHTML;
+  let timer = null;
+  let started = 0;
+
   input.addEventListener("change", () => {
     name.textContent = input.files.length ? input.files[0].name : "Elegir archivo PDF";
+  });
+
+  form.addEventListener("submit", () => {
+    if (form.dataset.busy === "1") return;
+    form.dataset.busy = "1";
+    btn.disabled = true;
+    btn.textContent = "Analizando…";
+    status.hidden = false;
+    started = Date.now();
+    const mb = input.files[0] ? (input.files[0].size / 1048576).toFixed(1) + " MB" : "";
+    const tick = () => {
+      const secs = Math.floor((Date.now() - started) / 1000);
+      status.textContent =
+        "Procesando " + mb + "… " + secs + "s. Los PDFs largos pueden tardar un par de minutos.";
+    };
+    tick();
+    timer = setInterval(tick, 1000);
+  });
+
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    clearInterval(timer);
+    form.dataset.busy = "";
+    btn.disabled = false;
+    btn.innerHTML = btnHTML;
+    status.hidden = true;
   });
 </script>
 {% endblock %}

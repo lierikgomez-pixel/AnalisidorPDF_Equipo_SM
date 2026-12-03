@@ -18,7 +18,7 @@
     <div><strong>{{ d.total_words }}</strong><span>palabras</span></div>
     <div><strong>{{ d.unique_words }}</strong><span>únicas</span></div>
     <div><strong>{{ d.reading_minutes }}</strong><span>min. de lectura</span></div>
-    <div><strong>{{ d.tables|length }}</strong><span>tablas</span></div>
+    <div><strong>{{ "—" if d.tables_skipped else d.tables|length }}</strong><span>tablas</span></div>
   </div>
 
 
@@ -186,6 +186,9 @@
           <td class="prev">{{ p.preview }}</td></tr>
       {% endfor %}
     </table></div>
+    {% if d.tables_skipped %}
+    <p class="muted small">Por ser un documento largo (más de 200 páginas), no se extrajeron las tablas para que el análisis terminara rápido. El texto y los datos de cada página sí están completos.</p>
+    {% endif %}
   </section>
 
   {% if d.tables %}

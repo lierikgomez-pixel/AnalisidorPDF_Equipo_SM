@@ -1,4 +1,5 @@
 import os
+import threading
 from datetime import datetime
 
 from flask import (Flask, abort, flash, jsonify, redirect, render_template,
@@ -30,6 +31,10 @@ app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB
 # Caché en memoria: los datos completos también viven en disco (storage.py),
 # así que un resultado sigue disponible aunque se reinicie el servidor.
 RESULTS = {}
+
+# Un solo PDF se analiza a la vez: pdfplumber puede consumir bastante memoria
+# con documentos largos y varias peticiones simultáneas agotaban el equipo.
+ANALYSIS_LOCK = threading.Lock()
 
 
 @app.template_filter("fecha")
@@ -78,12 +83,28 @@ def is_pdf(filename):
 
 
 def save_and_analyze(file, term):
-    """Guarda el PDF en la biblioteca, lo analiza y persiste el resultado."""
+    """Guarda el PDF, lo analiza y persiste el resultado.
+
+    El análisis se hace de uno en uno y, si el mismo archivo ya está en la
+    biblioteca, se reutiliza en lugar de analizarlo otra vez.
+    """
     original = file.filename
-    doc_id, path = storage.save_upload(file, original)
+    doc_id, path, digest = storage.save_upload(file, original)
     try:
-        data = analyze_pdf(path, search_term=term, filename=original)
-        entry = storage.record(doc_id, original, path, data)
+        with ANALYSIS_LOCK:
+            existing = storage.find_by_hash(digest)
+            if existing:
+                data = storage.get_document(existing["id"])
+                if data is not None:
+                    storage.delete_document(doc_id)  # copia idéntica: no se guarda
+                    data["rid"] = existing["id"]
+                    data["id"] = existing["id"]
+                    data["filename"] = existing["filename"]
+                    RESULTS[existing["id"]] = data
+                    return existing["filename"], data
+
+            data = analyze_pdf(path, search_term=term, filename=original)
+            entry = storage.record(doc_id, original, path, data, digest=digest)
     except Exception:
         storage.delete_document(doc_id)  # no dejar archivos huérfanos
         raise

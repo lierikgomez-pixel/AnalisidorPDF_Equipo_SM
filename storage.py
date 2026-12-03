@@ -12,6 +12,7 @@ corrompan el índice. Las escrituras son atómicas (archivo temporal + replace).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
@@ -80,15 +81,24 @@ def _clean_name(name):
     return name[:200] or "documento.pdf"
 
 
+def _sha256(path):
+    """Hash del archivo para reconocer subidas repetidas."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def save_upload(file_storage, original_filename):
-    """Guarda el PDF subido y devuelve (doc_id, ruta)."""
+    """Guarda el PDF subido y devuelve (doc_id, ruta, hash)."""
     doc_id = uuid.uuid4().hex
     path = os.path.join(DOCS_DIR, f"{doc_id}.pdf")
     file_storage.save(path)
-    return doc_id, path
+    return doc_id, path, _sha256(path)
 
 
-def _entry_from(doc_id, filename, path, data):
+def _entry_from(doc_id, filename, path, data, digest=None):
     resumen = data.get("resumen") or {}
     citation = (data.get("citation") or {}).get("fields") or {}
     autores = citation.get("autores") or []
@@ -113,11 +123,12 @@ def _entry_from(doc_id, filename, path, data):
         "size": os.path.getsize(path) if os.path.isfile(path) else 0,
         "has_text": bool(data.get("has_text")),
         "uploaded_at": _now(),
+        "sha256": digest or "",
         "search": f"{filename} {title} {autores_text} {full_text}".lower(),
     }
 
 
-def record(doc_id, original_filename, path, data):
+def record(doc_id, original_filename, path, data, digest=None):
     """Guarda el análisis completo y añade/actualiza la entrada del índice."""
     filename = _clean_name(original_filename)
     result = dict(data)
@@ -125,7 +136,7 @@ def record(doc_id, original_filename, path, data):
     result["rid"] = doc_id
     result["filename"] = filename
 
-    entry = _entry_from(doc_id, filename, path, result)
+    entry = _entry_from(doc_id, filename, path, result, digest=digest)
 
     with LOCK:
         _write_json(_result_path(doc_id), result)
@@ -177,6 +188,16 @@ def get_document(doc_id):
 def get_entry(doc_id):
     entry = next((i for i in _load_index() if i.get("id") == doc_id), None)
     return _public(entry) if entry else None
+
+
+def find_by_hash(digest):
+    """Devuelve la entrada de un documento ya analizado con el mismo contenido."""
+    if not digest:
+        return None
+    for item in _load_index():
+        if item.get("sha256") == digest and os.path.isfile(_result_path(item["id"])):
+            return _public(item)
+    return None
 
 
 def rename_document(doc_id, new_name):
