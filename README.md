@@ -34,17 +34,52 @@ Al analizar un PDF, la app detecta título, autor(es), año, fecha, lugar y edit
 - Cada campo indica de dónde salió y se puede **editar**: la cita se recalcula al instante y se copia con cursivas.
 - Tipos soportados: libro/informe/documento, artículo de revista y tesis.
 
+## Biblioteca de documentos
+
+Cada PDF analizado se guarda en el servidor y queda disponible en
+**`/biblioteca`**, un gestor de archivos donde puedes:
+
+- buscar por título, autor, nombre de archivo o texto del documento;
+- ordenar por fecha, título o tamaño;
+- abrir el análisis completo de nuevo (aunque reinicies el servidor);
+- descargar el **PDF original**, el texto extraído o el resumen `.txt`;
+- renombrar o eliminar documentos.
+
+En disco, la biblioteca vive en `data/`:
+
+```
+data/
+├── index.json        # índice para listar y buscar
+├── documents/        # PDFs originales (<id>.pdf)
+└── results/          # análisis completos (<id>.json)
+```
+
+Puedes cambiar la ubicación con la variable de entorno `PDF_ANALYZER_DATA`.
+Para versionar los documentos fuera del repositorio, deja `data/` fuera de Git
+(ya está en `.gitignore`).
+
+### API del gestor
+
+```bash
+GET    /api/documents                  # ?q=texto&orden=recent|oldest|name|size
+GET    /api/documents/<id>             # análisis completo
+GET    /api/documents/<id>/file        # PDF original
+PATCH  /api/documents/<id>             # {"nombre": "nuevo.pdf"}
+DELETE /api/documents/<id>
+```
+
 ## Estructura
 
 ```
 pdf_analyzer/
-├── app.py            # rutas Flask y logos institucionales
+├── app.py            # rutas Flask, API y logos institucionales
 ├── analyzer.py       # lógica de análisis (pypdf + pdfplumber)
 ├── citation.py       # datos bibliográficos y formato APA 7
 ├── resumen.py        # resumen estructurado del artículo (sin APIs)
-├── templates/        # base, index, result
+├── storage.py        # biblioteca persistente (PDFs + JSON en data/)
+├── templates/        # base, index, result, biblioteca
 ├── static/           # estilos y logos (UNCA, Informática, LIDES)
-└── uploads/          # temporal; los PDFs se borran tras analizarse
+└── data/             # documentos y análisis guardados (no se versiona)
 ```
 
 ## Logos institucionales
@@ -56,7 +91,8 @@ grupo en `LOGO_GROUPS` (`app.py`). Para cambiar el del LIDES, reemplaza
 
 ## Notas
 - PDFs escaneados (solo imagen) no tienen texto: necesitarían OCR (pytesseract + pdf2image).
-- Los resultados se guardan en memoria; para producción usa una base de datos y define `SECRET_KEY`.
+- Los resultados y los PDFs se guardan en `data/`; define `SECRET_KEY` en producción.
+- La búsqueda de la biblioteca revisa metadatos y los primeros 8 000 caracteres de cada documento.
 
 ## Diseño
 La interfaz usa un estilo "glass" (vidrio esmerilado sobre fondo desenfocado).

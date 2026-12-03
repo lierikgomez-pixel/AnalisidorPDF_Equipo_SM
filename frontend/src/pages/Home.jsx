@@ -92,7 +92,9 @@ export default function Home() {
           <button type="submit" className="go" disabled={loading}>
             {loading ? "Analizando..." : "Analizar "}
           </button>
-          <span className="right">Se borra al terminar</span>
+          <a className="right link" href="/biblioteca">
+            Biblioteca
+          </a>
         </div>
       </form>
 

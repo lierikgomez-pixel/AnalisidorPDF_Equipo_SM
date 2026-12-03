@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_icons.html" import arrow, chevron %}
+{% block title %}Biblioteca · Analizador de PDFs{% endblock %}
+{% block content %}
+<section class="glass glass--wide">
+  <div class="glass-top">
+    <span class="pill">Biblioteca</span>
+    <a class="link" href="{{ url_for('index') }}">Analizar un PDF {{ arrow() }}</a>
+  </div>
+
+  <h1 class="display display--file">
+    <span>Documentos</span>
+    <b>Guardados</b>
+  </h1>
+
+  <p class="lede">
+    <span>Tus PDFs se conservan en el servidor. Puedes abrir el análisis, descargar el original o eliminarlo.</span>
+  </p>
+
+  <div class="stats">
+    <div><strong>{{ stats.count }}</strong><span>documentos</span></div>
+    <div><strong>{{ stats.pages }}</strong><span>páginas</span></div>
+    <div><strong>{{ stats.size|tamano }}</strong><span>en disco</span></div>
+  </div>
+
+  <form class="lib-search" method="get" action="{{ url_for('biblioteca') }}">
+    <label class="field lib-search-q">
+      <span>Buscar</span>
+      <input type="search" name="q" value="{{ q }}"
+             placeholder="Título, autor, nombre de archivo o texto…">
+    </label>
+    <label class="field">
+      <span>Ordenar por</span>
+      <select name="orden">
+        <option value="recent" {% if orden == 'recent' %}selected{% endif %}>Más recientes</option>
+        <option value="oldest" {% if orden == 'oldest' %}selected{% endif %}>Más antiguos</option>
+        <option value="name" {% if orden == 'name' %}selected{% endif %}>Título (A-Z)</option>
+        <option value="size" {% if orden == 'size' %}selected{% endif %}>Tamaño</option>
+      </select>
+    </label>
+    <button class="go" type="submit">Buscar {{ chevron() }}</button>
+    {% if q %}<a class="link" href="{{ url_for('biblioteca') }}">Limpiar</a>{% endif %}
+  </form>
+
+  {% if docs %}
+  <div class="lib-list">
+    {% for d in docs %}
+    <article class="lib-item">
+      <div class="lib-main">
+        <a class="lib-title" href="{{ url_for('resultado', rid=d.id) }}">{{ d.title or d.filename }}</a>
+        <p class="lib-meta">
+          <span class="lib-file">{{ d.filename }}</span>
+          {% if d.authors %}<span>· {{ d.authors }}</span>{% endif %}
+          {% if d.year %}<span>· {{ d.year }}</span>{% endif %}
+        </p>
+        <p class="lib-sub">
+          <span>{{ d.pages }} páginas</span>
+          <span>· {{ d.words }} palabras</span>
+          <span>· {{ d.size|tamano }}</span>
+          <span>· {{ d.uploaded_at|fecha }}</span>
+          {% if not d.has_text %}<span class="badge badge--warn">Sin texto (posible escaneo)</span>{% endif %}
+        </p>
+      </div>
+
+      <div class="lib-actions">
+        <a class="chip" href="{{ url_for('resultado', rid=d.id) }}">Abrir</a>
+        <a class="chip" href="{{ url_for('descargar_pdf', rid=d.id) }}">PDF</a>
+        <a class="chip" href="{{ url_for('descargar_texto', rid=d.id) }}">Texto</a>
+        <a class="chip" href="{{ url_for('descargar_resumen', rid=d.id) }}">Resumen</a>
+
+        <details class="lib-rename">
+          <summary class="chip">Renombrar</summary>
+          <form method="post" action="{{ url_for('renombrar_documento', rid=d.id) }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input type="hidden" name="orden" value="{{ orden }}">
+            <input type="text" name="nombre" value="{{ d.filename }}"
+                   aria-label="Nuevo nombre" required>
+            <button class="chip chip--ok" type="submit">Guardar</button>
+          </form>
+        </details>
+
+        <form method="post" action="{{ url_for('eliminar_documento', rid=d.id) }}"
+              onsubmit="return confirm('¿Eliminar ' + {{ d.filename|tojson }} + ' de la biblioteca? Esta acción no se puede deshacer.');">
+          <input type="hidden" name="q" value="{{ q }}">
+          <input type="hidden" name="orden" value="{{ orden }}">
+          <button class="chip chip--danger" type="submit">Eliminar</button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="lib-empty">
+    {% if q %}
+      <p>No hay documentos que coincidan con <strong>“{{ q }}”</strong>.</p>
+      <a class="go" href="{{ url_for('biblioteca') }}">Ver todos {{ chevron() }}</a>
+    {% else %}
+      <p>Todavía no hay documentos guardados.</p>
+      <a class="go" href="{{ url_for('index') }}">Analizar el primero {{ chevron() }}</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="glass-foot">
+    <a class="link" href="{{ url_for('index') }}">{{ arrow() }} Analizar otro PDF</a>
+    <span class="right">{{ stats.count }} en la biblioteca</span>
+  </div>
+</section>
+{% endblock %}

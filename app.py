@@ -1,16 +1,15 @@
 import os
-import uuid
+from datetime import datetime
 
-from flask import (Flask, flash, jsonify, redirect, render_template, request,
-                   Response, send_from_directory, url_for)
+from flask import (Flask, abort, flash, jsonify, redirect, render_template,
+                   request, Response, send_file, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
+import storage
 from analyzer import analyze_pdf
 from citation import format_apa
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # Logos institucionales. Se muestra el primero que exista en static/ de cada grupo:
 # basta con reemplazar el archivo para cambiar el logo, sin tocar las plantillas.
@@ -28,8 +27,34 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "cambia-esta-clave")
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # 25 MB
 
-# Resultados en memoria (suficiente para desarrollo/uso local)
+# Caché en memoria: los datos completos también viven en disco (storage.py),
+# así que un resultado sigue disponible aunque se reinicie el servidor.
 RESULTS = {}
+
+
+@app.template_filter("fecha")
+def fecha_filter(value):
+    """Formatea una fecha ISO como '03/12/2026 14:05'."""
+    if not value:
+        return "—"
+    try:
+        return datetime.fromisoformat(value).strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError):
+        return value
+
+
+@app.template_filter("tamano")
+def tamano_filter(value):
+    """Tamaño legible (B, KB, MB)."""
+    try:
+        size = float(value or 0)
+    except (TypeError, ValueError):
+        return "—"
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
 
 
 @app.context_processor
@@ -53,13 +78,30 @@ def is_pdf(filename):
 
 
 def save_and_analyze(file, term):
-    name = secure_filename(file.filename)
-    path = os.path.join(UPLOAD_DIR, f"{uuid.uuid4().hex}_{name}")
-    file.save(path)
+    """Guarda el PDF en la biblioteca, lo analiza y persiste el resultado."""
+    original = file.filename
+    doc_id, path = storage.save_upload(file, original)
     try:
-        return name, analyze_pdf(path, search_term=term, filename=name)
-    finally:
-        os.remove(path)  # no conservamos el archivo subido
+        data = analyze_pdf(path, search_term=term, filename=original)
+        entry = storage.record(doc_id, original, path, data)
+    except Exception:
+        storage.delete_document(doc_id)  # no dejar archivos huérfanos
+        raise
+    data["rid"] = doc_id
+    data["id"] = doc_id
+    data["filename"] = entry["filename"]
+    RESULTS[doc_id] = data
+    return entry["filename"], data
+
+
+def get_analysis(rid):
+    """Busca el análisis en memoria y, si no está, en disco."""
+    data = RESULTS.get(rid)
+    if data is None:
+        data = storage.get_document(rid)
+        if data is not None:
+            RESULTS[rid] = data
+    return data
 
 
 @app.route("/")
@@ -78,44 +120,93 @@ def analizar():
         flash("El archivo debe tener extensión .pdf")
         return redirect(url_for("index"))
     try:
-        name, data = save_and_analyze(file, term)
+        _, data = save_and_analyze(file, term)
     except Exception as e:
         flash(f"No se pudo analizar el PDF: {e}")
         return redirect(url_for("index"))
 
-    rid = uuid.uuid4().hex
-    RESULTS[rid] = {"filename": name, **data}
-    return redirect(url_for("resultado", rid=rid))
+    return redirect(url_for("resultado", rid=data["rid"]))
+
+
+@app.route("/biblioteca")
+def biblioteca():
+    """Gestor de archivos: documentos analizados y guardados."""
+    query = request.args.get("q", "").strip()
+    orden = request.args.get("orden", "recent")
+    if orden not in ("recent", "oldest", "name", "size"):
+        orden = "recent"
+    docs = storage.list_documents(query=query, sort=orden)
+    return render_template(
+        "biblioteca.html", docs=docs, q=query, orden=orden,
+        stats=storage.stats())
+
+
+@app.route("/biblioteca/<rid>/eliminar", methods=["POST"])
+def eliminar_documento(rid):
+    if storage.delete_document(rid):
+        RESULTS.pop(rid, None)
+        flash("Documento eliminado de la biblioteca.")
+    else:
+        flash("El documento no existe o ya fue eliminado.")
+    return redirect(url_for("biblioteca", q=request.form.get("q", ""),
+                            orden=request.form.get("orden", "recent")))
+
+
+@app.route("/biblioteca/<rid>/renombrar", methods=["POST"])
+def renombrar_documento(rid):
+    nuevo = request.form.get("nombre", "").strip()
+    if not nuevo:
+        flash("Escribe un nombre para el documento.")
+    elif storage.rename_document(rid, nuevo):
+        RESULTS.pop(rid, None)
+        flash("Nombre actualizado.")
+    else:
+        flash("El documento no existe.")
+    return redirect(url_for("biblioteca", q=request.form.get("q", ""),
+                            orden=request.form.get("orden", "recent")))
 
 
 @app.route("/resultado/<rid>")
 def resultado(rid):
-    data = RESULTS.get(rid)
+    data = get_analysis(rid)
     if not data:
-        flash("El resultado ya no está disponible. Sube el PDF de nuevo.")
-        return redirect(url_for("index"))
+        flash("El resultado ya no está disponible. Revisa la biblioteca.")
+        return redirect(url_for("biblioteca"))
     return render_template("result.html", d=data, rid=rid)
 
 
 @app.route("/descargar/<rid>/texto")
 def descargar_texto(rid):
-    data = RESULTS.get(rid)
+    data = get_analysis(rid)
     if not data:
-        return redirect(url_for("index"))
+        return redirect(url_for("biblioteca"))
+    name = secure_filename(f"{data['filename']}.txt") or "texto.txt"
     return Response(
-        data["full_text"], mimetype="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f"attachment; filename={data['filename']}.txt"})
+        data.get("full_text", ""), mimetype="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
 @app.route("/descargar/<rid>/resumen")
 def descargar_resumen(rid):
-    data = RESULTS.get(rid)
+    data = get_analysis(rid)
     if not data:
-        return redirect(url_for("index"))
+        return redirect(url_for("biblioteca"))
     resumen = data.get("resumen", {})
+    name = secure_filename(f"resumen_{data['filename']}.txt") or "resumen.txt"
     return Response(
         resumen.get("texto", ""), mimetype="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f"attachment; filename=resumen_{data['filename']}.txt"})
+        headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+@app.route("/descargar/<rid>/pdf")
+def descargar_pdf(rid):
+    """Descarga el PDF original guardado en la biblioteca."""
+    path = storage.pdf_path(rid)
+    entry = storage.get_entry(rid)
+    if not path or not entry:
+        abort(404)
+    return send_file(path, mimetype="application/pdf", as_attachment=True,
+                     download_name=entry["filename"])
 
 
 @app.route("/api/analyze", methods=["POST"])
@@ -128,8 +219,9 @@ def api_analyze():
         _, data = save_and_analyze(file, request.form.get("term", ""))
     except Exception as e:
         return jsonify(error=str(e)), 422
-    data.pop("full_text", None)
-    return jsonify(data)
+    payload = dict(data)
+    payload.pop("full_text", None)  # respuesta ligera; el texto completo queda en disco
+    return jsonify(payload)
 
 
 @app.route("/api/apa", methods=["POST"])
@@ -137,6 +229,55 @@ def api_apa():
     """Recalcula la cita APA a partir de los campos editados en la ficha."""
     data = request.get_json(silent=True) or {}
     return jsonify(format_apa(data))
+
+
+# ── API del gestor de archivos ─────────────────────────────
+@app.route("/api/documents")
+def api_documents():
+    """Lista los documentos guardados. Acepta ?q=texto y ?orden=recent|oldest|name|size."""
+    query = request.args.get("q", "").strip()
+    orden = request.args.get("orden", "recent")
+    docs = storage.list_documents(query=query, sort=orden)
+    return jsonify(documents=docs, count=len(docs), stats=storage.stats())
+
+
+@app.route("/api/documents/<rid>")
+def api_document(rid):
+    data = get_analysis(rid)
+    if not data:
+        return jsonify(error="Documento no encontrado."), 404
+    return jsonify(data)
+
+
+@app.route("/api/documents/<rid>", methods=["PATCH"])
+def api_document_rename(rid):
+    payload = request.get_json(silent=True) or {}
+    nombre = (payload.get("nombre") or payload.get("filename") or "").strip()
+    if not nombre:
+        return jsonify(error="Falta el campo 'nombre'."), 400
+    entry = storage.rename_document(rid, nombre)
+    if not entry:
+        return jsonify(error="Documento no encontrado."), 404
+    RESULTS.pop(rid, None)
+    return jsonify(document=entry)
+
+
+@app.route("/api/documents/<rid>", methods=["DELETE"])
+def api_document_delete(rid):
+    if not storage.delete_document(rid):
+        return jsonify(error="Documento no encontrado."), 404
+    RESULTS.pop(rid, None)
+    return jsonify(deleted=rid)
+
+
+@app.route("/api/documents/<rid>/file")
+def api_document_file(rid):
+    path = storage.pdf_path(rid)
+    entry = storage.get_entry(rid)
+    if not path or not entry:
+        return jsonify(error="Documento no encontrado."), 404
+    return send_file(path, mimetype="application/pdf", as_attachment=True,
+                     download_name=entry["filename"])
 
 
 @app.errorhandler(413)

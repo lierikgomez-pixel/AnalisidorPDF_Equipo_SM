@@ -201,8 +201,14 @@
   {% endif %}
 
   <div class="glass-foot">
-    <a class="link" href="{{ url_for('descargar_texto', rid=rid) }}">{{ arrow() }} Descargar texto</a>
-    <a class="go" href="{{ url_for('index') }}">Analizar otro {{ chevron() }}</a>
+    <div class="foot-links">
+      <a class="link" href="{{ url_for('descargar_pdf', rid=rid) }}">{{ arrow() }} Descargar PDF</a>
+      <a class="link" href="{{ url_for('descargar_texto', rid=rid) }}">{{ arrow() }} Descargar texto</a>
+    </div>
+    <div class="foot-links">
+      <a class="link" href="{{ url_for('biblioteca') }}">Biblioteca</a>
+      <a class="go" href="{{ url_for('index') }}">Analizar otro {{ chevron() }}</a>
+    </div>
     <span class="right">{{ d.pages }} páginas</span>
   </div>
 </section>
