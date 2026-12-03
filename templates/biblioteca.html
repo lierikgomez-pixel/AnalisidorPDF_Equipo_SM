@@ -14,7 +14,7 @@
   </h1>
 
   <p class="lede">
-    <span>Tus PDFs se conservan en el servidor. Puedes abrir el análisis, descargar el original o eliminarlo.</span>
+    <span>Haz clic en el título para ver el análisis. También puedes abrir el PDF en otra pestaña, descargarlo, bajar el resumen o eliminarlo.</span>
   </p>
 
   <div class="stats">
@@ -63,21 +63,10 @@
       </div>
 
       <div class="lib-actions">
-        <a class="chip" href="{{ url_for('resultado', rid=d.id) }}">Abrir</a>
-        <a class="chip" href="{{ url_for('descargar_pdf', rid=d.id) }}">PDF</a>
-        <a class="chip" href="{{ url_for('descargar_texto', rid=d.id) }}">Texto</a>
+        <a class="chip" href="{{ url_for('descargar_pdf', rid=d.id, inline=1) }}"
+           target="_blank" rel="noopener">Abrir</a>
+        <a class="chip" href="{{ url_for('descargar_pdf', rid=d.id) }}">Descargar</a>
         <a class="chip" href="{{ url_for('descargar_resumen', rid=d.id) }}">Resumen</a>
-
-        <details class="lib-rename">
-          <summary class="chip">Renombrar</summary>
-          <form method="post" action="{{ url_for('renombrar_documento', rid=d.id) }}">
-            <input type="hidden" name="q" value="{{ q }}">
-            <input type="hidden" name="orden" value="{{ orden }}">
-            <input type="text" name="nombre" value="{{ d.filename }}"
-                   aria-label="Nuevo nombre" required>
-            <button class="chip chip--ok" type="submit">Guardar</button>
-          </form>
-        </details>
 
         <form method="post" action="{{ url_for('eliminar_documento', rid=d.id) }}"
               onsubmit="return confirm('¿Eliminar ' + {{ d.filename|tojson }} + ' de la biblioteca? Esta acción no se puede deshacer.');">

@@ -538,35 +538,6 @@ th { font-weight: 400; font-size: .72rem; letter-spacing: .04em; text-transform:
 .chip--ok { border-color: rgba(120, 220, 160, .6); color: #b6f0cc; }
 .chip--ok:hover { background: rgba(60, 200, 120, .22); }
 
-.lib-rename { position: relative; }
-.lib-rename summary { list-style: none; }
-.lib-rename summary::-webkit-details-marker { display: none; }
-.lib-rename[open] { z-index: 5; }
-.lib-rename form {
-  position: absolute;
-  right: 0;
-  top: calc(100% + .4rem);
-  display: flex;
-  gap: .4rem;
-  padding: .55rem;
-  border: 1px solid var(--edge);
-  border-radius: 14px;
-  background: rgba(10, 20, 17, .94);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
-}
-.lib-rename input {
-  width: 220px;
-  padding: .45rem .7rem;
-  border: 1px solid var(--hair);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .08);
-  color: var(--ink);
-  font: inherit;
-  font-size: .82rem;
-}
-
 .badge {
   display: inline-flex;
   padding: .1rem .55rem;

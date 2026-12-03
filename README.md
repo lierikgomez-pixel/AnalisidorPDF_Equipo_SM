@@ -41,9 +41,10 @@ Cada PDF analizado se guarda en el servidor y queda disponible en
 
 - buscar por título, autor, nombre de archivo o texto del documento;
 - ordenar por fecha, título o tamaño;
-- abrir el análisis completo de nuevo (aunque reinicies el servidor);
-- descargar el **PDF original**, el texto extraído o el resumen `.txt`;
-- renombrar o eliminar documentos.
+- abrir el análisis completo de nuevo desde el título (aunque reinicies el servidor);
+- abrir el **PDF original** en otra pestaña del navegador o descargarlo;
+- descargar el resumen `.txt`;
+- eliminar documentos.
 
 En disco, la biblioteca vive en `data/`:
 

@@ -221,12 +221,13 @@ def descargar_resumen(rid):
 
 @app.route("/descargar/<rid>/pdf")
 def descargar_pdf(rid):
-    """Descarga el PDF original guardado en la biblioteca."""
+    """Descarga el PDF original; con ?inline=1 se abre en el navegador."""
     path = storage.pdf_path(rid)
     entry = storage.get_entry(rid)
     if not path or not entry:
         abort(404)
-    return send_file(path, mimetype="application/pdf", as_attachment=True,
+    inline = request.args.get("inline") in ("1", "true", "yes")
+    return send_file(path, mimetype="application/pdf", as_attachment=not inline,
                      download_name=entry["filename"])
 
 
@@ -297,7 +298,8 @@ def api_document_file(rid):
     entry = storage.get_entry(rid)
     if not path or not entry:
         return jsonify(error="Documento no encontrado."), 404
-    return send_file(path, mimetype="application/pdf", as_attachment=True,
+    inline = request.args.get("inline") in ("1", "true", "yes")
+    return send_file(path, mimetype="application/pdf", as_attachment=not inline,
                      download_name=entry["filename"])
 
 
